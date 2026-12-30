@@ -645,8 +645,9 @@ export default class ScrollPanel extends React.Component<IProps> {
             // enough, so it ends up in the top of the viewport.
             debuglog("scrollToken: setting scrollTop", { offsetBase, pixelOffset, offsetTop: trackedNode.offsetTop });
             scrollNode.scrollTop = trackedNode.offsetTop - scrollNode.clientHeight * offsetBase + pixelOffset;
-            this.saveScrollState();
         }
+        // If there is no such node, this tracks one which is on screen instead, see restoreSavedScrollState.
+        this.saveScrollState();
     };
 
     private saveScrollState(): void {
@@ -718,6 +719,11 @@ export default class ScrollPanel extends React.Component<IProps> {
                     itemlist.style.height = newHeight;
                 }
                 debuglog("balancing height because messages below viewport grew by", bottomDiff);
+            } else {
+                // The tracked event has no node, for example because it is hidden. Track one which is on screen,
+                // as the list only grows to fit new messages while it has a node to track. Otherwise we would
+                // paginate forwards without end, and the oldest messages could not be scrolled to.
+                this.saveScrollState();
             }
         }
         if (!this.heightUpdateInProgress) {
