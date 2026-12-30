@@ -119,6 +119,8 @@ export default defineProject({
             },
             {
                 extends: true,
+                // @matrix-org/emojibase-bindings reads this, and there is no `process` in a browser
+                define: { "process.env.MAX_EMOJI_VERSION": "undefined" },
                 test: {
                     name: "browser",
                     include: ["src/**/*.test.browser.{ts,tsx}"],
