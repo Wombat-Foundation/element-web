@@ -29,14 +29,16 @@ function isReactElement(c: ReturnType<(typeof React.Children)["toArray"]>[number
 
 /**
  * The NodeAnimator contains components and animates transitions.
- * It will only pick up direct changes to properties ('left', currently), and so
- * will not work for animating positional changes where the position is implicit
+ * It will only pick up direct changes to properties, and so will
+ * not work for animating positional changes where the position is implicit
  * from DOM order. This makes it a lot simpler and lighter: if you need fully
  * automatic positional animation, look at react-shuffle or similar libraries.
  */
 export default class NodeAnimator extends React.Component<IProps> {
     private nodes: Record<string, HTMLElement> = {};
     private children: { [key: string]: ReactElement } = {};
+    // The `children` prop which `this.children` was made from.
+    private currentChildren: React.ReactNode;
     public static defaultProps: Partial<IProps> = {
         startStyles: [],
     };
@@ -44,10 +46,6 @@ export default class NodeAnimator extends React.Component<IProps> {
     public constructor(props: IProps) {
         super(props);
 
-        this.updateChildren(this.props.children);
-    }
-
-    public componentDidUpdate(): void {
         this.updateChildren(this.props.children);
     }
 
@@ -65,21 +63,16 @@ export default class NodeAnimator extends React.Component<IProps> {
     }
 
     private updateChildren(newChildren: React.ReactNode): void {
+        this.currentChildren = newChildren;
         const oldChildren = this.children || {};
         this.children = {};
         React.Children.toArray(newChildren).forEach((c) => {
             if (!isReactElement(c)) return;
             const props = c.props as HTMLAttributes<HTMLElement>;
             if (oldChildren[c.key!]) {
-                const old = oldChildren[c.key!];
-                const oldNode = this.nodes[old.key!];
-
-                if (oldNode && props.style && oldNode.style.left !== props.style.left) {
-                    this.applyStyles(oldNode, { left: props.style.left });
-                }
                 // clone the old element with the props (and children) of the new element
                 // so prop updates are still received by the children.
-                this.children[c.key!] = React.cloneElement(old, props, props.children);
+                this.children[c.key!] = React.cloneElement(oldChildren[c.key!], props, props.children);
             } else {
                 // new element. If we have a startStyle, use that as the style and go through
                 // the enter animations
@@ -126,6 +119,11 @@ export default class NodeAnimator extends React.Component<IProps> {
     }
 
     public render(): React.ReactNode {
+        // This has to happen before rendering, not after: nothing would make us render again,
+        // so the changes would only show up along with the next ones.
+        if (this.props.children !== this.currentChildren) {
+            this.updateChildren(this.props.children);
+        }
         return <>{Object.values(this.children)}</>;
     }
 }

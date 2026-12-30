@@ -15,7 +15,7 @@ import { EventEmitter } from "node:events";
 import { type MatrixEvent, Room, RoomMember, type Thread, ReceiptType } from "matrix-js-sdk/src/matrix";
 import { KnownMembership } from "matrix-js-sdk/src/types";
 import type { MatrixEvent as ModuleMatrixEvent } from "@element-hq/element-web-module-api";
-import { render, within } from "test-utils-rtl";
+import { act, render, within } from "test-utils-rtl";
 import * as TestUtilsMatrix from "test-utils";
 import {
     clientAndSDKContextRenderOptions,
@@ -972,6 +972,72 @@ describe("MessagePanel", function () {
         expect(tiles.length).toEqual(2);
         expect(within(tiles[0] as HTMLElement).queryByRole("status")).toHaveAccessibleName("Your message was sent");
         expect(within(tiles[1] as HTMLElement).queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    describe("read receipts of members who are not loaded yet", () => {
+        const carol = "@carol:id";
+        let lazyRoom: Room;
+        let events: MatrixEvent[];
+
+        beforeEach(() => {
+            client.baseUrl = "https://server"; // for the avatar's URL
+            lazyRoom = new Room(roomId, client, userId, { timelineSupport: true });
+            events = [TestUtilsMatrix.mkMessage({ event: true, room: roomId, user: "@user:id", ts: 1000 })];
+            // Lazy loading only gives us the members who sent something, not those who only read it.
+            lazyRoom.addReceiptToStructure(
+                events[0].getId()!,
+                ReceiptType.Read,
+                carol,
+                { ts: 1000, thread_id: "main" },
+                false,
+            );
+        });
+
+        afterEach(() => {
+            client.baseUrl = undefined!;
+        });
+
+        const loadMembers = (): void => {
+            lazyRoom.currentState.markOutOfBandMembersStarted();
+            lazyRoom.currentState.setOutOfBandMembers([
+                TestUtilsMatrix.mkMembership({
+                    event: true,
+                    room: roomId,
+                    user: carol,
+                    skey: carol,
+                    mship: KnownMembership.Join,
+                    name: "Carol",
+                    url: "mxc://server/carol",
+                }),
+            ]);
+        };
+
+        const renderPanel = (): HTMLElement =>
+            render(
+                getComponent({ room: lazyRoom, events, showReadReceipts: true }, { room: lazyRoom }),
+                clientAndSDKContextRenderOptions(client, sdkContext),
+            ).container;
+        const receiptImage = (container: HTMLElement): Element | null =>
+            container.querySelector(".mx_ReadReceiptGroup img");
+
+        it("shows their avatars once the members are loaded", () => {
+            const container = renderPanel();
+            expect(container.querySelector(".mx_ReadReceiptGroup .mx_BaseAvatar")).toBeInTheDocument();
+            expect(receiptImage(container)).toBeNull();
+
+            act(loadMembers);
+            expect(receiptImage(container)).toBeInTheDocument();
+        });
+
+        it("shows their avatars if a gap in the sync replaced the room state before the members were loaded", () => {
+            const container = renderPanel();
+            const stateBefore = lazyRoom.currentState;
+            act(() => lazyRoom.resetLiveTimeline("back", "forward"));
+            expect(lazyRoom.currentState).not.toBe(stateBefore);
+
+            act(loadMembers);
+            expect(receiptImage(container)).toBeInTheDocument();
+        });
     });
 
     it("should set lastSuccessful=false on non-last event if last event has a receipt from someone else", () => {

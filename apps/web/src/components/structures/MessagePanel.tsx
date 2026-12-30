@@ -288,12 +288,14 @@ export default class MessagePanel extends React.Component<IProps, IState> {
             this.onShowTypingNotificationsChange,
         );
         this.calculateRoomMembersCount();
-        this.props.room?.currentState.on(RoomStateEvent.Update, this.calculateRoomMembersCount);
+        // On the room, as its `currentState` is replaced when there is a gap in the sync. This also
+        // renders the read receipts of members who have just been loaded.
+        this.props.room?.on(RoomStateEvent.Update, this.calculateRoomMembersCount);
     }
 
     public componentWillUnmount(): void {
         this.unmounted = true;
-        this.props.room?.currentState.off(RoomStateEvent.Update, this.calculateRoomMembersCount);
+        this.props.room?.off(RoomStateEvent.Update, this.calculateRoomMembersCount);
         SettingsStore.unwatchSetting(this.showTypingNotificationsWatcherRef);
         this.readReceiptMap = {};
         this.resizeObserver.disconnect();
